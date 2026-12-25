@@ -1,14 +1,17 @@
 # Selenia
 
-Минималистичный десктопный клиент для Windows в стиле **AMOLED + Optical Liquid Glass** на базе **Tauri v2 (Rust + React)** и **Xray-core**.
+Минималистичный десктопный VPN-клиент для Windows на базе **Tauri v2 (Rust + React)** и **Xray-core**.
 
-## Как собрать `Selenia.exe` в облаке (без установки программ на ПК)
+## Основные возможности
 
-1. Создай **приватный** репозиторий на [GitHub](https://github.com/new) — например, `selenia`.
-2. Распакуй архив `Selenia.zip` у себя на компьютере.
-3. На странице пустого репозитория нажми **uploading an existing file**, перетащи все файлы и папки из распакованного архива (включая `.github`) и нажми **Commit changes**.
-   > Если браузер не загрузил скрытую папку `.github`, нажми **Add file → Create new file**, введи путь `.github/workflows/build.yml` и вставь содержимое файла `build.yml` из архива.
-4. Перейди во вкладку **Actions** → выбери **Build Selenia** → нажми **Run workflow** (если сборка не запустилась сама).
-5. Через 5–8 минут в блоке **Artifacts** появятся два готовых файла:
-   - **Selenia-Installer** — установщик `Selenia_1.0.0_x64-setup.exe`
-   - **Selenia-Portable** — портативная версия (`Selenia.exe`)
+- **Интерфейс:** чистая AMOLED-тема (`#000000`) с оптическим стеклом, плавающей панелью навигации и быстрым поиском (`Ctrl + K`).
+- **Протоколы и подписки:** импорт подписок по URL и отдельных ключей (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`), автообновление и массовый TCP-пинг.
+- **Режимы работы:** системный прокси Windows и полноценный режим **TUN** (`Wintun`).
+- **Маршрутизация:** обход российских доменов и IP (`geoip:ru` / `geosite:category-ru`), блокировка `QUIC (UDP/443)`, блокировка рекламы, фрагментация TLS и Mux.
+- **Актуальное ядро:** обновление `Xray-core` напрямую с GitHub в один клик из настроек приложения.
+
+## Стек
+
+- **Backend:** Rust, Tauri v2
+- **Frontend:** React, Tailwind CSS
+- **Core:** Xray-core, Wintun (`tun2socks`)
