@@ -609,12 +609,13 @@ async fn connect(
         guard.active_mode = guard.persisted.settings.mode.clone();
         let _ = save_persisted_locked(&guard);
 
+        let mode_label = guard.persisted.settings.mode.to_uppercase();
         push_log_locked(
             &mut guard,
             &app,
             "INFO",
             "SESSION",
-            &format!("Запуск {} ({})", node.name, guard.persisted.settings.mode.to_uppercase()),
+            &format!("Запуск {} ({})", node.name, mode_label),
         );
         (
             node,
