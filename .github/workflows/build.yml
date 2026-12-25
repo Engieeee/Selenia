@@ -1,0 +1,103 @@
+name: Build Selenia
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Download latest Xray-core, tun2socks & Wintun
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $binDir = "src-tauri/resources/bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+          $headers = @{ "User-Agent" = "Selenia-Builder" }
+
+          # 1. Xray-core latest
+          $xrayRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/XTLS/Xray-core/releases/latest" -Headers $headers
+          $xrayAsset = $xrayRelease.assets | Where-Object { $_.name -eq "Xray-windows-64.zip" } | Select-Object -First 1
+          if (-not $xrayAsset) { throw "Xray-windows-64.zip not found" }
+          Write-Host "Downloading Xray-core $($xrayRelease.tag_name)..."
+          Invoke-WebRequest -Uri $xrayAsset.browser_download_url -OutFile "$env:TEMP/xray.zip" -Headers $headers
+          Expand-Archive -Path "$env:TEMP/xray.zip" -DestinationPath "$env:TEMP/xray-ext" -Force
+          foreach ($f in @("xray.exe", "geoip.dat", "geosite.dat", "wintun.dll")) {
+            $p = Join-Path "$env:TEMP/xray-ext" $f
+            if (Test-Path $p) {
+              Copy-Item $p (Join-Path $binDir $f) -Force
+              Write-Host "Bundled $f from Xray-core"
+            }
+          }
+
+          # 2. tun2socks latest (for reliable Wintun TUN mode)
+          $t2sRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/xjasonlyu/tun2socks/releases/latest" -Headers $headers
+          $t2sAsset = $t2sRelease.assets | Where-Object { $_.name -eq "tun2socks-windows-amd64.zip" } | Select-Object -First 1
+          if ($t2sAsset) {
+            Write-Host "Downloading tun2socks $($t2sRelease.tag_name)..."
+            Invoke-WebRequest -Uri $t2sAsset.browser_download_url -OutFile "$env:TEMP/t2s.zip" -Headers $headers
+            Expand-Archive -Path "$env:TEMP/t2s.zip" -DestinationPath "$env:TEMP/t2s-ext" -Force
+            $t2sExe = Get-ChildItem -Path "$env:TEMP/t2s-ext" -Filter "*.exe" -Recurse | Select-Object -First 1
+            if ($t2sExe) {
+              Copy-Item $t2sExe.FullName (Join-Path $binDir "tun2socks.exe") -Force
+              Write-Host "Bundled tun2socks.exe"
+            }
+          }
+
+          # 3. Official wintun.dll fallback if not already in Xray zip
+          if (-not (Test-Path (Join-Path $binDir "wintun.dll"))) {
+            Write-Host "Downloading wintun.dll..."
+            Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile "$env:TEMP/wintun.zip" -Headers $headers
+            Expand-Archive -Path "$env:TEMP/wintun.zip" -DestinationPath "$env:TEMP/wintun-ext" -Force
+            Copy-Item "$env:TEMP/wintun-ext/wintun/bin/amd64/wintun.dll" (Join-Path $binDir "wintun.dll") -Force
+            Write-Host "Bundled wintun.dll"
+          }
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri application (NSIS + Executable)
+        run: npm run tauri build
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: |
+          $portableDir = "dist-portable/Selenia"
+          New-Item -ItemType Directory -Force -Path "$portableDir/bin" | Out-Null
+          Copy-Item "src-tauri/target/release/selenia.exe" "$portableDir/Selenia.exe" -Force
+          Get-ChildItem "src-tauri/resources/bin" -Exclude ".gitkeep" | Copy-Item -Destination "$portableDir/bin/" -Force
+          Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-portable/Selenia-Portable.zip" -Force
+
+      - name: Upload NSIS Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selenia-Installer
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      - name: Upload Portable ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selenia-Portable
+          path: dist-portable/Selenia-Portable.zip
+          if-no-files-found: error
